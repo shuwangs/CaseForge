@@ -46,10 +46,16 @@ export async function createCitationBatch({
 		if (created) {
 			batchId = created.id;
 			const tasks = await client.query(
-				`INSERT INTO caseforge.citation_tasks (batch_id, publication_id)
-				 SELECT $1, id
-				 FROM caseforge.publications
-				 WHERE project_id = $2 AND NULLIF(BTRIM(openalex_id), '') IS NOT NULL`,
+				`WITH new_tasks AS (
+				INSERT INTO caseforge.citation_tasks (batch_id, publication_id)
+				SELECT $1, id
+				FROM caseforge.publications
+				WHERE project_id = $2
+				AND NULLIF(BTRIM(openalex_id), '') IS NOT NULL
+				RETURNING id
+			)
+			INSERT INTO caseforge.citation_outbox (task_id)
+			SELECT id FROM new_tasks;`,
 				[batchId, projectId],
 			);
 			if (!tasks.rowCount) {

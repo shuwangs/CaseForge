@@ -18,7 +18,8 @@ beforeAll(async () => {
     try {
         const { rows: [tables] } = await client.query(
             `SELECT to_regclass('caseforge.citation_batches') AS batches,
-                    to_regclass('caseforge.citation_tasks') AS tasks`,
+                    to_regclass('caseforge.citation_tasks') AS tasks,
+                    to_regclass('caseforge.citation_outbox') AS outbox`,
         );
         if (Boolean(tables.batches) !== Boolean(tables.tasks)) {
             throw new Error("The citation batch migration is incomplete in the test database");
@@ -26,6 +27,13 @@ beforeAll(async () => {
         if (!tables.batches) {
             const migration = await readFile(
                 new URL("../../db/migrations/001_create_citation_batches.sql", import.meta.url),
+                "utf8",
+            );
+            await client.query(migration);
+        }
+        if (!tables.outbox) {
+            const migration = await readFile(
+                new URL("../../db/migrations/002_create_citation_outbox.sql", import.meta.url),
                 "utf8",
             );
             await client.query(migration);
@@ -86,6 +94,20 @@ it("creates one batch and one pending task per eligible paper for concurrent sub
     expect(tasks).toEqual([
         { openalex_id: "W1001", status: "pending" },
         { openalex_id: "W1002", status: "pending" },
+    ]);
+
+    const { rows: outbox } = await db.query(
+        `SELECT p.openalex_id, o.published_at
+         FROM caseforge.citation_outbox o
+         JOIN caseforge.citation_tasks t ON t.id = o.task_id
+         JOIN caseforge.publications p ON p.id = t.publication_id
+         WHERE t.batch_id = $1
+         ORDER BY p.openalex_id`,
+        [firstBatchId],
+    );
+    expect(outbox).toEqual([
+        { openalex_id: "W1001", published_at: null },
+        { openalex_id: "W1002", published_at: null },
     ]);
 });
 
