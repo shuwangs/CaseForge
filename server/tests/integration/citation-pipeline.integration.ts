@@ -160,3 +160,42 @@ it("follows the OpenAlex cursor and persists citations from both pages", async (
         "W2003",
     ]);
 }, 15_000);
+
+it("leaves the first citation job queued when the second enqueue fails", async ({ onTestFinished }) => {
+    const { db, citationsQueue } = pipeline;
+    const { app, endpoint, projectId } = await prepareCitationTest(onTestFinished);
+    const secondPublicationId = "W1002";
+    await db.query(
+        `INSERT INTO caseforge.publications (project_id, title, openalex_id)
+         VALUES ($1, $2, $3)`,
+        [projectId, "Second test publication", secondPublicationId],
+    );
+
+    const addToRedis = citationsQueue.add.bind(citationsQueue);
+    const addSpy = vi.spyOn(citationsQueue, "add")
+        .mockImplementationOnce((...args) => addToRedis(...args))
+        .mockRejectedValueOnce(new Error("Injected failure on second enqueue"));
+
+    onTestFinished(async () => {
+        const attemptedJobs = addSpy.mock.calls.slice();
+        addSpy.mockRestore();
+        for (const [, , options] of attemptedJobs) {
+            if (options?.jobId) {
+                const job = await citationsQueue.getJob(options.jobId);
+                await job?.remove();
+            }
+        }
+    });
+
+    const response = await request(app).post(endpoint);
+
+    expect(response.status).toBe(500);
+    expect(addSpy).toHaveBeenCalledTimes(2);
+    expect(addSpy.mock.calls.map(([, data]) => data.publicationOpenAlexId).sort())
+        .toEqual([publicationOpenAlexId, secondPublicationId]);
+
+    const firstJob = await addSpy.mock.results[0].value;
+    const waiting = await citationsQueue.getWaiting();
+    const projectJobs = waiting.filter((job) => job.data.projectId === String(projectId));
+    expect(projectJobs.map((job) => job.id)).toEqual([firstJob.id]);
+});
