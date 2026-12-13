@@ -1,7 +1,7 @@
 import dotenv from "dotenv";
 import pool from "../db/db.js";
 import AppError from "../errors/AppError.js";
-import type { NormalizedCitation } from "../types/citation.types.ts";
+import type { NormalizedCitation, OpenAlexWork } from "../types/citation.types.ts";
 
 dotenv.config();
 
@@ -11,19 +11,37 @@ export const fetchCitation = async (workId: string) => {
 			process.env.OPENALEX_URL ||
 			"https://api.openalex.org/works?filter=cites:";
 
-		const response = await fetch(`${OPENALEX_URL}${workId}`, {
-			signal: AbortSignal.timeout(30000),
-		});
+		const url = new URL(`${OPENALEX_URL}${workId}`);
+		const results: OpenAlexWork[] = [];
+		const requestedCursors = new Set<string>();
+		let cursor: string | null | undefined = "*";
 
-		if (!response.ok) {
-			throw new AppError(
-				"Failed to fetch citations",
-				response.status >= 500 ? 502 : response.status,
-			);
+		while (cursor) {
+			if (requestedCursors.has(cursor)) {
+				throw new AppError("OpenAlex returned a repeated citation cursor", 502);
+			}
+			requestedCursors.add(cursor);
+			url.searchParams.set("cursor", cursor);
+
+			const response = await fetch(url.toString(), {
+				signal: AbortSignal.timeout(30000),
+			});
+
+			if (!response.ok) {
+				throw new AppError(
+					"Failed to fetch citations",
+					response.status >= 500 ? 502 : response.status,
+				);
+			}
+
+			const page = await response.json();
+			if (!Array.isArray(page.results)) {
+				throw new AppError("OpenAlex returned invalid citation results", 502);
+			}
+			results.push(...page.results);
+			cursor = page.meta?.next_cursor;
 		}
 
-		const data = await response.json();
-		const results = data.results;
 		return results;
 	} catch (err) {
 		if (err.name === "TimeoutError" || err.name === "AbortError") {
