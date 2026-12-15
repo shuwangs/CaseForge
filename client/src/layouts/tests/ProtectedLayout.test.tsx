@@ -12,7 +12,7 @@ vi.mock("@clerk/react", () => ({
 	}: {
 		children: React.ReactNode;
 		when: "signed-in" | "signed-out";
-	}) => (when === "signed-in" ? <>{children}</> : null),
+	}) => (when === "signed-in" ? children : null),
 }));
 
 vi.mock("../AppLayout.js", () => ({

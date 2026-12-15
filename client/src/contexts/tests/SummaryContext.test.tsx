@@ -150,7 +150,7 @@ describe("SummaryContext an SummaryProvier", () => {
 	});
 
 	// handleGenerateMapSummary
-	it("generateJournalTableSummary should generate and set map summary", async () => {
+	it("generateMapSummary should generate and set map summary", async () => {
 		vi.mocked(generateMapSummary).mockResolvedValue({
 			summary: "Generated map summary",
 		});
@@ -173,7 +173,7 @@ describe("SummaryContext an SummaryProvier", () => {
 	});
 
 	// handleGenerateTrendSummary
-	it("generateJournalTableSummary should generate and set map summary", async () => {
+	it("generateTrendSummary should generate and set trend summary", async () => {
 		vi.mocked(generateTrendSummary).mockResolvedValue({
 			summary: "Generated trend summary",
 		});
