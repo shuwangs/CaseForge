@@ -19,7 +19,7 @@ jobs:
       - name: Setup Biome
         uses: biomejs/setup-biome@v2
         with: 
-          version: latest
+          version: 2.4.12
       - name: Check client
         working-directory: client
         run: biome ci .

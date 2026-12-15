@@ -1,7 +1,10 @@
 import dotenv from "dotenv";
 import pool from "../db/db.js";
 import AppError from "../errors/AppError.js";
-import type { NormalizedCitation, OpenAlexWork } from "../types/citation.types.ts";
+import type {
+	NormalizedCitation,
+	OpenAlexWork,
+} from "../types/citation.types.ts";
 
 dotenv.config();
 

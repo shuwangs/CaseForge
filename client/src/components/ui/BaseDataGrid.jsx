@@ -1,6 +1,7 @@
 import { AllCommunityModule } from "ag-grid-community";
 import { AgGridProvider, AgGridReact } from "ag-grid-react";
 import "../../index.css";
+
 const modules = [AllCommunityModule];
 
 const BaseDataGrid = ({
