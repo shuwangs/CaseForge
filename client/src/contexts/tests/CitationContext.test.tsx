@@ -1,5 +1,6 @@
 import "@testing-library/jest-dom/vitest";
 import {
+	act,
 	cleanup,
 	fireEvent,
 	render,
@@ -27,6 +28,7 @@ vi.mock("../../apis/citationApi.ts", () => ({
 	getCitations: vi.fn(),
 	fetchCitationYearlyCounts: vi.fn(),
 	fetchCitationMapData: vi.fn(),
+	fetchCitationStatus: vi.fn(),
 	fetchJournalPublicationData: vi.fn(),
 }));
 
@@ -41,6 +43,7 @@ vi.mock("react-router", async (importOriginal) => {
 
 import {
 	fetchCitationMapData,
+	fetchCitationStatus,
 	fetchCitationYearlyCounts,
 	fetchJournalPublicationData,
 	getCitations,
@@ -85,6 +88,12 @@ const TestConsumer = () => {
 				Fetch Citations
 			</button>
 
+			<button
+				type="button"
+				onClick={() => handleFetchCitations(1, true).catch(() => {})}
+			>
+				Collect Again
+			</button>
 			<button type="button" onClick={() => startPollingCitationStatus(1)}>
 				Start Polling
 			</button>
@@ -95,6 +104,7 @@ const TestConsumer = () => {
 describe("CitationContext", () => {
 	beforeEach(() => {
 		vi.clearAllMocks();
+		sessionStorage.clear();
 		mockGetToken.mockResolvedValue("mock-token");
 	});
 
@@ -154,7 +164,7 @@ describe("CitationContext", () => {
 	});
 
 	it("handleFetchCitations should enqueue citation jobs and navigate to dashboard", async () => {
-		vi.mocked(getCitations).mockResolvedValue({ jobsQueued: 3 });
+		vi.mocked(getCitations).mockResolvedValue({ batchId: 3 });
 		render(
 			<CitationProvider>
 				<TestConsumer />
@@ -163,7 +173,11 @@ describe("CitationContext", () => {
 
 		fireEvent.click(screen.getByText("Fetch Citations"));
 		await waitFor(() => {
-			expect(getCitations).toHaveBeenCalledWith(1, "mock-token");
+			expect(getCitations).toHaveBeenCalledWith(
+				1,
+				"mock-token",
+				expect.any(String),
+			);
 		});
 
 		expect(mockNavigate).toHaveBeenCalledWith("/projects/1/dashboard");
@@ -183,5 +197,81 @@ describe("CitationContext", () => {
 			expect(screen.getByTestId("error")).toHaveTextContent("Queue failed");
 		});
 		expect(mockNavigate).not.toHaveBeenCalled();
+	});
+	it("reuses a submission key after an uncertain response and creates a new key for Collect Again", async () => {
+		vi.mocked(getCitations)
+			.mockRejectedValueOnce(new Error("Network disconnected"))
+			.mockResolvedValue({ batchId: 9 });
+		render(
+			<CitationProvider>
+				<TestConsumer />
+			</CitationProvider>,
+		);
+		fireEvent.click(screen.getByText("Fetch Citations"));
+		await waitFor(() =>
+			expect(screen.getByTestId("error")).toHaveTextContent(
+				"Network disconnected",
+			),
+		);
+		const firstKey = vi.mocked(getCitations).mock.calls[0][2];
+		fireEvent.click(screen.getByText("Fetch Citations"));
+		await waitFor(() => expect(mockNavigate).toHaveBeenCalledTimes(1));
+		expect(vi.mocked(getCitations).mock.calls[1][2]).toBe(firstKey);
+		fireEvent.click(screen.getByText("Collect Again"));
+		await waitFor(() => expect(mockNavigate).toHaveBeenCalledTimes(2));
+		expect(vi.mocked(getCitations).mock.calls[2][2]).not.toBe(firstKey);
+	});
+	it("keeps the new key when retrying a failed Collect Again response", async () => {
+		vi.mocked(getCitations)
+			.mockResolvedValueOnce({ batchId: 1 })
+			.mockRejectedValueOnce(new Error("Response lost"))
+			.mockResolvedValue({ batchId: 2 });
+		render(
+			<CitationProvider>
+				<TestConsumer />
+			</CitationProvider>,
+		);
+		fireEvent.click(screen.getByText("Fetch Citations"));
+		await waitFor(() => expect(mockNavigate).toHaveBeenCalledTimes(1));
+		fireEvent.click(screen.getByText("Collect Again"));
+		await waitFor(() =>
+			expect(screen.getByTestId("error")).toHaveTextContent("Response lost"),
+		);
+		const retryKey = vi.mocked(getCitations).mock.calls[1][2];
+		fireEvent.click(screen.getByText("Collect Again"));
+		await waitFor(() => expect(mockNavigate).toHaveBeenCalledTimes(2));
+		expect(vi.mocked(getCitations).mock.calls[2][2]).toBe(retryKey);
+		expect(retryKey).not.toBe(vi.mocked(getCitations).mock.calls[0][2]);
+	});
+
+	it("polls the accepted batch and waits for pending tasks before refreshing results", async () => {
+		vi.useFakeTimers();
+		vi.mocked(getCitations).mockResolvedValue({ batchId: 42 });
+		vi.mocked(fetchCitationStatus)
+			.mockResolvedValueOnce({
+				data: { wait: 1, active: 0, completed: 0, failed: 0 },
+			})
+			.mockResolvedValue({
+				data: { wait: 0, active: 0, completed: 1, failed: 0 },
+			});
+		render(
+			<CitationProvider>
+				<TestConsumer />
+			</CitationProvider>,
+		);
+		await act(async () => {
+			fireEvent.click(screen.getByText("Fetch Citations"));
+		});
+		await act(async () => {
+			await vi.advanceTimersByTimeAsync(2000);
+		});
+		expect(fetchCitationStatus).toHaveBeenCalledWith(1, "mock-token", 42);
+		expect(screen.getByTestId("polling")).toHaveTextContent("Polling");
+		expect(fetchJournalPublicationData).not.toHaveBeenCalled();
+		await act(async () => {
+			await vi.advanceTimersByTimeAsync(2000);
+		});
+		expect(screen.getByTestId("polling")).toHaveTextContent("Not Polling");
+		expect(fetchJournalPublicationData).toHaveBeenCalledTimes(1);
 	});
 });

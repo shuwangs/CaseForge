@@ -1,11 +1,15 @@
-import { enqueueCitation } from "../citation.queue.js";
+import "dotenv/config";
+import pool from "../../db/db.js";
+import { createCitationBatch } from "../../services/citation-batch.service.js";
 
-await enqueueCitation({
-	userId: 1,
-	projectId: 99,
-	publicationOpenAlexId: "W123456789",
-});
-
-console.log("✅ Job added");
-
-process.exit(0);
+// Use a real project owned by CLERK_ID; the publisher dispatches the saved tasks.
+try {
+	const batchId = await createCitationBatch({
+		clerkId: process.env.CLERK_ID,
+		projectId: Number(process.env.PROJECT_ID),
+		idempotencyKey: process.env.IDEMPOTENCY_KEY || crypto.randomUUID(),
+	});
+	console.log("Citation batch accepted:", batchId);
+} finally {
+	await pool.end();
+}

@@ -175,13 +175,13 @@ describe("citationApi", () => {
 	});
 
 	//getCitations test
-	it("getCitations should enqueue citation jobs and return queued job count", async () => {
+	it("getCitations should enqueue citation jobs and return batch ID", async () => {
 		vi.mocked(fetchWithAuth).mockResolvedValue({
 			ok: true,
-			json: async () => ({ jobsQueued: 3 }),
+			json: async () => ({ batchId: 3 }),
 		} as Response);
 
-		const result = await getCitations(projectId, mockToken);
+		const result = await getCitations(projectId, mockToken, "submission-key");
 
 		expect(fetchWithAuth).toHaveBeenCalledWith(
 			mockToken,
@@ -190,12 +190,13 @@ describe("citationApi", () => {
 				method: "POST",
 				headers: {
 					"Content-Type": "application/json",
+					"Idempotency-Key": "submission-key",
 				},
 				cache: "no-store",
 			},
 		);
 
-		expect(result).toEqual({ jobsQueued: 3 });
+		expect(result).toEqual({ batchId: 3 });
 	});
 
 	it("getCitations should throw when response is not ok", async () => {
@@ -203,9 +204,9 @@ describe("citationApi", () => {
 			ok: false,
 		} as Response);
 
-		await expect(getCitations(projectId, mockToken)).rejects.toThrow(
-			"Update Project failed",
-		);
+		await expect(
+			getCitations(projectId, mockToken, "submission-key"),
+		).rejects.toThrow("Citation submission failed");
 	});
 
 	// fetchCitationStatus

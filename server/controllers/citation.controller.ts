@@ -1,16 +1,16 @@
 import type { NextFunction, Request, Response } from "express";
 
 import AppError from "../errors/AppError.js";
-import { citationsQueue, enqueueCitation } from "../queues/citation.queue.js";
 import {
 	getCitationCountsByYear,
 	getCitationMapData,
 	getCitationsCountByProjectId,
 } from "../services/citation.service.js";
 import {
-	getJournalPublicationData,
-	getPublicationsByProjectId,
-} from "../services/publication.service.js";
+	createCitationBatch,
+	getCitationBatchStatus,
+} from "../services/citation-batch.service.js";
+import { getJournalPublicationData } from "../services/publication.service.js";
 import { idValidate } from "../utitls/idValidate.js";
 
 export const enqueueCitationJobs = async (
@@ -26,36 +26,16 @@ export const enqueueCitationJobs = async (
 			throw new AppError("Invalid project Id", 400);
 		}
 
-		const publications = await getPublicationsByProjectId(clerkId, projectId);
-
-		if (!publications.length) {
-			return res.status(404).json({
-				success: false,
-				message: "No publications found for this project",
-			});
+		const idempotencyKey = req.get("Idempotency-Key");
+		if (!idempotencyKey || idempotencyKey.length > 200) {
+			throw new AppError("A valid Idempotency-Key header is required", 400);
 		}
-
-		let jobsQueued = 0;
-
-		for (const pub of publications) {
-			if (!pub.openalex_id) {
-				continue;
-			}
-
-			await enqueueCitation({
-				clerkId,
-				projectId,
-				publicationOpenAlexId: pub.openalex_id,
-			});
-			jobsQueued++;
-			console.log("after enqueueCitation id: ", pub.openalex_id);
-		}
-
-		res.status(200).json({
-			success: true,
-			message: "Citation jobs queued",
-			jobsQueued: jobsQueued,
+		const batchId = await createCitationBatch({
+			clerkId,
+			projectId: Number(projectId),
+			idempotencyKey,
 		});
+		res.status(202).json({ success: true, batchId });
 	} catch (err) {
 		next(err);
 	}
@@ -134,31 +114,18 @@ export const getCitationStatus = async (
 			throw new AppError("Invalid project Id", 400);
 		}
 
-		const jobs = await citationsQueue.getJobs(
-			["active", "wait", "completed", "failed"],
-			0,
-			-1,
-		);
-
-		const projectJobs = jobs.filter(
-			(job) => job.data.projectId === projectId && job.data.clerkId === clerkId,
-		);
-
-		const citationStatus = {
-			active: 0,
-			wait: 0,
-			completed: 0,
-			failed: 0,
-			total: projectJobs.length,
-		};
-
-		for (const job of projectJobs) {
-			const status = await job.getState();
-			if (citationStatus[status] !== undefined) {
-				citationStatus[status]++;
-			}
+		const batchId = req.query.batchId;
+		if (
+			batchId !== undefined &&
+			(typeof batchId !== "string" || !idValidate(batchId))
+		) {
+			throw new AppError("Invalid batch Id", 400);
 		}
-
+		const citationStatus = await getCitationBatchStatus(
+			Number(projectId),
+			clerkId,
+			batchId === undefined ? undefined : Number(batchId),
+		);
 		res.status(200).json({
 			success: true,
 			projectId,

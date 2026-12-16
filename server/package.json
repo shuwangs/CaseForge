@@ -12,8 +12,11 @@
 		"format": "npx @biomejs/biome format --write",
 		"check": "npx @biomejs/biome check --write",
 		"test": "vitest",
-		"worker:citation:dev": "tsx workers/citation.worker.ts",
-		"worker:citation": "tsx workers/citation.worker.js",
+		"test:integration": "vitest run --config vitest.integration.config.ts",
+		"worker:citation:dev": "tsx --env-file=.env.local workers/citation.worker.ts",
+		"publisher:citation": "node dist/workers/citation-outbox.worker.js",
+		"publisher:citation:dev": "tsx --env-file=.env.local workers/citation-outbox.worker.ts",
+		"worker:citation": "node dist/workers/citation.worker.js",
 		"coverage": "vitest run --coverage"
 	},
 	"keywords": [],

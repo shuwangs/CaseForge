@@ -378,3 +378,50 @@ Coverage reports are generated using Vitest, React Testing Library and Supertest
 - Generate downloadable evidence reports
 - Add file upload and document management
 - Improve AI-generated evidence drafting
+
+## Durable citation collection
+
+Apply `server/db/migrations/001_create_citation_batches.sql` and
+`server/db/migrations/002_create_citation_outbox.sql` once to an existing database
+before deploying this workflow. Do not rerun the destructive base schema on an
+existing database.
+
+`POST /api/projects/:projectId/citations/jobs` requires an `Idempotency-Key` header
+and returns `202 { success: true, batchId }` after committing the batch, publication
+tasks and outbox records. Reuse the same key after a timeout or lost response;
+**Collect Again** starts a new submission. The client retains unacknowledged keys
+in session storage, including across reloads.
+
+Run the API, citation Worker and outbox publisher as separate processes. With
+Docker Compose all three are configured in `compose.yaml`. For local development,
+run `npm run publisher:citation:dev` from `server` alongside the existing API and
+Worker commands. Production commands are `npm run worker:citation` and
+`npm run publisher:citation` after building the server. Both processes need the
+same `DATABASE_URL` and `REDIS_URL`; the Worker also needs `OPENALEX_URL` when
+using a custom provider endpoint.
+
+The API and status endpoint do not require Redis. The publisher retries pending
+outbox entries when Redis recovers, using `citation-task-<database task id>` as the
+stable BullMQ job ID. The Worker records `pending`, `running`, `completed` and
+`failed` in PostgreSQL, and skips terminal tasks on replay even after Redis jobs
+have been pruned. Failed attempts remain pending until retry exhaustion. Citation
+upserts prevent duplicate records if processing restarts before completion.
+
+`GET /api/projects/:projectId/citations/status?batchId=<id>` returns progress for
+an owned batch; omitting `batchId` selects the project's latest batch. The response
+includes `pending`, `running`, `completed`, `failed`, `total`, and compatibility
+aliases `wait` and `active`. Each submission and status request checks ownership.
+
+Run the real-service integration tests with:
+
+```sh
+docker compose -p caseforge-test -f compose.test.yaml up -d --wait
+cd server
+npm run test:integration
+```
+
+These tests use only the dedicated database on port 55432, Redis on port 56379,
+and a local OpenAlex stub. They cover concurrent API submissions, recollection,
+ownership, unavailable Redis, outbox replay, pagination, and task progress/retries.
+Page checkpoints remain a separate follow-up: interrupted work currently refetches
+its publication's citation pages.

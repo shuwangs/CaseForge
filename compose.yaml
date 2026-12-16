@@ -27,12 +27,22 @@ services:
     build:
       context: ./server
       dockerfile: Dockerfile.dev
-    command: npm run worker:citation
+    command: npx tsx workers/citation.worker.ts
     env_file:
       - ./server/.env.docker
     depends_on:
       - redis
       - caseforge-server
+
+  caseforge-citation-publisher:
+    build:
+      context: ./server
+      dockerfile: Dockerfile.dev
+    command: npx tsx workers/citation-outbox.worker.ts
+    env_file:
+      - ./server/.env.docker
+    depends_on:
+      - redis
 
   redis:
     image: redis:8.6-alpine

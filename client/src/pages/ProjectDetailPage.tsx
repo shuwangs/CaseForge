@@ -114,6 +114,12 @@ const ProjectDetailPage = () => {
 						>
 							Fetch Citations
 						</BaseBtn>
+						<BaseBtn
+							variant="secondary"
+							onClick={() => handleFetchCitations(projectId, true)}
+						>
+							Collect Again
+						</BaseBtn>
 					</div>
 				)}
 

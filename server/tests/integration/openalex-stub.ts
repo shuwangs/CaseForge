@@ -3,7 +3,11 @@ import { createServer } from "node:http";
 
 const host = "127.0.0.1";
 
-export async function startOpenAlexStub({ paginated = false } = {}) {
+export async function startOpenAlexStub({
+	paginated = false,
+	delay = 0,
+	fail = false,
+} = {}) {
 	const results = [
 		{ id: "https://openalex.org/W2001", title: "First test citation" },
 		{ id: "https://openalex.org/W2002", title: "Second test citation" },
@@ -11,7 +15,7 @@ export async function startOpenAlexStub({ paginated = false } = {}) {
 
 	const requestedCursors: (string | null)[] = [];
 
-	const server = createServer((req, res) => {
+	const server = createServer(async (req, res) => {
 		const url = new URL(req.url ?? "/", `http://${host}`);
 		if (
 			req.method !== "GET" ||
@@ -24,6 +28,11 @@ export async function startOpenAlexStub({ paginated = false } = {}) {
 
 		const cursor = url.searchParams.get("cursor");
 		requestedCursors.push(cursor);
+		if (delay) await new Promise((resolve) => setTimeout(resolve, delay));
+		if (fail) {
+			res.writeHead(503).end();
+			return;
+		}
 
 		if (paginated && cursor === "page-2") {
 			res.writeHead(200, { "Content-Type": "application/json" });

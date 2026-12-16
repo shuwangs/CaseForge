@@ -82,6 +82,12 @@ const PublicationPage = () => {
 						>
 							FetchCitation
 						</BaseBtn>
+						<BaseBtn
+							variant="secondary"
+							onClick={() => handleFetchCitations(projectId, true)}
+						>
+							Collect Again
+						</BaseBtn>
 					</div>
 					<div className="flex gap-3">
 						<BaseBtn variant="ghost" onClick={onBtnExport}>

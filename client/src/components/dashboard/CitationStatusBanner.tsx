@@ -45,6 +45,10 @@ const CitationStatusBanner = () => {
 			</div>
 
 			<p className="text-sm text-slate-700">{progress}% complete</p>
+			<p className="text-sm text-slate-500">
+				{wait} pending · {active} running · {completed} completed · {failed}{" "}
+				failed
+			</p>
 
 			<p className="text-sm text-slate-500">
 				Processed {completed + failed} of {total} publications

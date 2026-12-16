@@ -8,13 +8,6 @@ import {
 	getCitationsCountByProjectId,
 } from "../../services/citation.service.js";
 
-vi.mock("../../queues/citation.queue.js", () => ({
-	enqueueCitation: vi.fn(),
-	citationsQueue: {
-		getJobCounts: vi.fn(),
-	},
-}));
-
 vi.mock("../../services/citation.service.js", () => ({
 	getCitationCountsByYear: vi.fn(),
 	getCitationMapData: vi.fn(),

@@ -3,7 +3,11 @@ import fetchWithAuth from "./fetchWithAuth.ts";
 const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || "";
 
 // Enqueue the jobs
-export const getCitations = async (projectId: number, token: string) => {
+export const getCitations = async (
+	projectId: number,
+	token: string,
+	idempotencyKey: string,
+) => {
 	const result = await fetchWithAuth(
 		token,
 		`${API_BASE_URL}/api/projects/${projectId}/citations/jobs`,
@@ -11,25 +15,29 @@ export const getCitations = async (projectId: number, token: string) => {
 			method: "POST",
 			headers: {
 				"Content-Type": "application/json",
+				"Idempotency-Key": idempotencyKey,
 			},
 			cache: "no-store",
 		},
 	);
 
 	if (!result.ok) {
-		throw new Error("Update Project failed");
+		throw new Error("Citation submission failed");
 	}
 
 	const out = await result.json();
 
-	alert(`${out.jobsQueued} citation jobs queued!`);
 	return out;
 };
 
-export const fetchCitationStatus = async (ProjectId: number, token: string) => {
+export const fetchCitationStatus = async (
+	ProjectId: number,
+	token: string,
+	batchId?: number,
+) => {
 	const result = await fetchWithAuth(
 		token,
-		`${API_BASE_URL}/api/projects/${ProjectId}/citations/status`,
+		`${API_BASE_URL}/api/projects/${ProjectId}/citations/status${batchId === undefined ? "" : `?batchId=${batchId}`}`,
 	);
 
 	if (!result.ok) {

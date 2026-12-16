@@ -85,3 +85,44 @@ export async function createCitationBatch({
 		client.release();
 	}
 }
+
+// Query the requested batch, or the project's latest submission, without Redis.
+export async function getCitationBatchStatus(
+	projectId: number,
+	clerkId: string,
+	batchId?: number,
+) {
+	const {
+		rows: [project],
+	} = await pool.query(
+		`SELECT p.id FROM caseforge.projects p JOIN caseforge.users u ON u.id = p.user_id
+		 WHERE p.id = $1 AND u.clerk_id = $2`,
+		[projectId, clerkId],
+	);
+	if (!project) throw new AppError("Project not found", 404);
+	const {
+		rows: [batch],
+	} = await pool.query(
+		`SELECT id FROM caseforge.citation_batches WHERE project_id = $1
+		 AND ($2::integer IS NULL OR id = $2) ORDER BY id DESC LIMIT 1`,
+		[projectId, batchId ?? null],
+	);
+	if (!batch && batchId !== undefined)
+		throw new AppError("Batch not found", 404);
+	const counts = { pending: 0, running: 0, completed: 0, failed: 0 };
+	if (batch) {
+		const { rows } = await pool.query(
+			`SELECT status, COUNT(*)::integer AS count FROM caseforge.citation_tasks
+			 WHERE batch_id = $1 GROUP BY status`,
+			[batch.id],
+		);
+		for (const row of rows) counts[row.status] = row.count;
+	}
+	return {
+		batchId: batch?.id ?? null,
+		...counts,
+		wait: counts.pending,
+		active: counts.running,
+		total: counts.pending + counts.running + counts.completed + counts.failed,
+	};
+}
